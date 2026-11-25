@@ -22,7 +22,7 @@ ACombatantXBot::ACombatantXBot()
 	Profile.FlySpeed = 1900.f;
 	Profile.PreferredRange = 900.f;
 	Profile.Aggression = 0.45f;
-	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_XBot_ArrivalHello.VO_XBot_ArrivalHello"));
+	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_XBot_ArrivalHello_Cue.VO_XBot_ArrivalHello_Cue"));
 	Profile.RawVoiceFile = TEXT("VO_XBot_ArrivalHello.wav");
 
 	FCombatantAttack Laser;

@@ -77,11 +77,11 @@ namespace
 		// 1) Imported asset.
 		if (Asset.IsValid())
 		{
-			if (USoundWave* Wave = Cast<USoundWave>(Asset.TryLoad()))
+			if (USoundBase* Sound = Cast<USoundBase>(Asset.TryLoad()))
 			{
-				const float WaveDuration = Wave->GetDuration();
-				OutDurationSeconds = (WaveDuration > 0.f && WaveDuration < 60.f) ? WaveDuration : OutDurationSeconds;
-				return Wave;
+				const float SoundDuration = Sound->GetDuration();
+				OutDurationSeconds = (SoundDuration > 0.f && SoundDuration < 60.f) ? SoundDuration : OutDurationSeconds;
+				return Sound;
 			}
 		}
 

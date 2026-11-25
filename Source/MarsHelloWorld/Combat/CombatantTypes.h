@@ -144,7 +144,7 @@ struct FCombatantProfile
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
 	float Aggression = 0.5f;
 
-	/** Imported SoundWave (created by Content/Python/mars_setup.py). Preferred when present. */
+	/** SoundCue /Game/Audio/<name>_Cue (wraps the imported SoundWave). Preferred when present. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice")
 	FSoftObjectPath VoiceAsset;
 

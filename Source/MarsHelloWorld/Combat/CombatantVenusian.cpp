@@ -22,7 +22,7 @@ ACombatantVenusian::ACombatantVenusian()
 	Profile.FlySpeed = 1100.f;
 	Profile.PreferredRange = 800.f;
 	Profile.Aggression = 0.35f;
-	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Venusian_ArrivalHello.VO_Venusian_ArrivalHello"));
+	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Venusian_ArrivalHello_Cue.VO_Venusian_ArrivalHello_Cue"));
 	Profile.RawVoiceFile = TEXT("VO_Venusian_ArrivalHello.wav");
 
 	FCombatantAttack Orb;

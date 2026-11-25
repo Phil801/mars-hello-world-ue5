@@ -5,71 +5,24 @@
 #include "MarsHelloWorld.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
-#include "Sound/SoundWave.h"
-#include "Sound/SoundWaveProcedural.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
-	uint32 ReadU32(const TArray<uint8>& B, int32 At) { return B[At] | (B[At + 1] << 8) | (B[At + 2] << 16) | (uint32(B[At + 3]) << 24); }
-	uint16 ReadU16(const TArray<uint8>& B, int32 At) { return uint16(B[At] | (B[At + 1] << 8)); }
-
-	bool LoadPcm16Wav(const FString& Path, TArray<uint8>& OutPcm, int32& OutRate, int32& OutChannels, float& OutDuration)
+	USoundBase* LoadMusicCue(const TCHAR* CuePath)
 	{
-		TArray<uint8> Bytes;
-		if (!FFileHelper::LoadFileToArray(Bytes, *Path) || Bytes.Num() < 44)
+		USoundBase* Sound = LoadObject<USoundBase>(nullptr, CuePath);
+		if (!Sound)
 		{
-			return false;
+			UE_LOG(LogMars, Warning, TEXT("Music cue missing: %s"), CuePath);
 		}
-		if (FMemory::Memcmp(Bytes.GetData(), "RIFF", 4) != 0 || FMemory::Memcmp(Bytes.GetData() + 8, "WAVE", 4) != 0)
-		{
-			return false;
-		}
-		int32 Pos = 12;
-		bool bHaveFormat = false;
-		OutRate = 0;
-		OutChannels = 0;
-		while (Pos + 8 <= Bytes.Num())
-		{
-			const uint32 ChunkSize = ReadU32(Bytes, Pos + 4);
-			const int32 Body = Pos + 8;
-			if (Body + int64(ChunkSize) > Bytes.Num())
-			{
-				break;
-			}
-			if (FMemory::Memcmp(Bytes.GetData() + Pos, "fmt ", 4) == 0 && ChunkSize >= 16)
-			{
-				const uint16 Format = ReadU16(Bytes, Body);
-				OutChannels = ReadU16(Bytes, Body + 2);
-				OutRate = int32(ReadU32(Bytes, Body + 4));
-				const uint16 Bits = ReadU16(Bytes, Body + 14);
-				if (Format != 1 || Bits != 16)
-				{
-					UE_LOG(LogMars, Warning, TEXT("%s is not 16-bit PCM"), *Path);
-					return false;
-				}
-				bHaveFormat = true;
-			}
-			else if (FMemory::Memcmp(Bytes.GetData() + Pos, "data", 4) == 0 && bHaveFormat)
-			{
-				OutPcm.Reset();
-				OutPcm.Append(Bytes.GetData() + Body, int32(ChunkSize));
-				const int32 Frames = OutPcm.Num() / (2 * FMath::Max(1, OutChannels));
-				OutDuration = OutRate > 0 ? float(Frames) / float(OutRate) : 0.f;
-				return OutRate > 0 && OutChannels > 0;
-			}
-			Pos = Body + int32(ChunkSize) + (ChunkSize & 1);
-		}
-		return false;
+		return Sound;
 	}
 }
 
 AMarsMusicActor::AMarsMusicActor()
 {
-	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = true;
-	PrimaryActorTick.bTickEvenWhenPaused = true; // win/death dialogs pause the game; loops must still fade out
+	PrimaryActorTick.bCanEverTick = false; // fades run on a 0.1 s ticker (see BeginPlay)
 	SetHidden(true);
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -100,82 +53,25 @@ void AMarsMusicActor::BeginPlay()
 		StingLevel = Settings->MusicStingVolume;
 		CrossfadeSeconds = FMath::Max(0.15f, Settings->MusicCrossfadeSeconds);
 	}
+	// Core ticker rather than the world timer manager: win/death dialogs pause the game and the loops must still fade out.
+	FadeTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AMarsMusicActor::UpdateFades), FadeInterval);
 }
 
 void AMarsMusicActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (FadeTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(FadeTickerHandle);
+		FadeTickerHandle.Reset();
+	}
 	StopLoops();
 	Super::EndPlay(EndPlayReason);
 }
 
-USoundBase* AMarsMusicActor::ResolveTrack(const TCHAR* FileStem, bool bLoop, TArray<uint8>& OutPcmForPump, int32& OutSampleRate, int32& OutChannels, float& OutDuration)
-{
-	OutDuration = 1.f;
-	OutSampleRate = 44100;
-	OutChannels = 2;
-	OutPcmForPump.Reset();
-
-	const FSoftObjectPath Asset(FString::Printf(TEXT("/Game/Audio/Music/%s.%s"), FileStem, FileStem));
-	if (Asset.IsValid())
-	{
-		if (USoundWave* Wave = Cast<USoundWave>(Asset.TryLoad()))
-		{
-			Wave->bLooping = bLoop;
-			const float WaveDuration = Wave->GetDuration();
-			OutDuration = (WaveDuration > 0.f && WaveDuration < 600.f) ? WaveDuration : OutDuration;
-			return Wave;
-		}
-	}
-
-	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("RawAudio"), TEXT("Music"), FString(FileStem) + TEXT(".wav"));
-	TArray<uint8> Pcm;
-	int32 Rate = 0, Channels = 0;
-	float Duration = 0.f;
-	if (!LoadPcm16Wav(Path, Pcm, Rate, Channels, Duration))
-	{
-		UE_LOG(LogMars, Warning, TEXT("Music track missing or unreadable: %s"), *Path);
-		return nullptr;
-	}
-
-	OutPcmForPump = MoveTemp(Pcm);
-	OutSampleRate = Rate;
-	OutChannels = Channels;
-	OutDuration = Duration;
-
-	USoundWaveProcedural* Proc = NewObject<USoundWaveProcedural>(this);
-	Proc->SetSampleRate(Rate);
-	Proc->NumChannels = Channels;
-	Proc->Duration = bLoop ? 100000.f : Duration; // long duration so a loop isn't treated as finished
-	Proc->SoundGroup = SOUNDGROUP_Music;
-	Proc->bLooping = false;
-	// Prime a couple of loops (or the whole sting) so playback starts immediately.
-	const int32 Copies = bLoop ? 2 : 1;
-	for (int32 i = 0; i < Copies; ++i)
-	{
-		Proc->QueueAudio(OutPcmForPump.GetData(), OutPcmForPump.Num());
-	}
-	return Proc;
-}
-
-void AMarsMusicActor::Pump(USoundWaveProcedural* Proc, const TArray<uint8>& LoopPcm)
-{
-	if (!Proc || LoopPcm.Num() == 0)
-	{
-		return;
-	}
-	const int32 Want = LoopPcm.Num(); // keep at least one full loop queued
-	while (Proc->GetAvailableAudioByteCount() < Want)
-	{
-		Proc->QueueAudio(LoopPcm.GetData(), LoopPcm.Num());
-	}
-}
-
 void AMarsMusicActor::StartAmbient()
 {
-	float Duration = 0.f;
-	int32 Rate = 44100, Channels = 2;
-	USoundBase* Sound = ResolveTrack(TEXT("MUS_AmbientMars"), true, AmbientPcm, Rate, Channels, Duration);
-	AmbientProc = Cast<USoundWaveProcedural>(Sound);
+	// Play the ambient loop cue directly (looping is set on the cue's Wave Player).
+	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/A_Music_AmbientMainLoop_Cue.A_Music_AmbientMainLoop_Cue"));
 	if (AmbientComp && Sound)
 	{
 		AmbientComp->SetSound(Sound);
@@ -201,10 +97,8 @@ void AMarsMusicActor::NotifyFirstShot()
 
 	if (!BattleComp->IsPlaying())
 	{
-		float Duration = 0.f;
-		int32 Rate = 44100, Channels = 2;
-		USoundBase* Sound = ResolveTrack(TEXT("MUS_Battle"), true, BattlePcm, Rate, Channels, Duration);
-		BattleProc = Cast<USoundWaveProcedural>(Sound);
+		// Looping is set on the cue's Wave Player.
+		USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/MUS_Battle_Cue.MUS_Battle_Cue"));
 		if (BattleComp && Sound)
 		{
 			BattleComp->SetSound(Sound);
@@ -227,10 +121,7 @@ void AMarsMusicActor::PlayVictory()
 	AmbientTarget = 0.f;
 	BattleTarget = 0.f;
 
-	TArray<uint8> Unused;
-	float Duration = 0.f;
-	int32 Rate = 44100, Channels = 2;
-	USoundBase* Sound = ResolveTrack(TEXT("MUS_VictorySting"), false, Unused, Rate, Channels, Duration);
+	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/MUS_VictorySting_Cue.MUS_VictorySting_Cue"));
 	if (StingComp && Sound)
 	{
 		StingComp->SetSound(Sound);
@@ -258,13 +149,9 @@ void AMarsMusicActor::NotifyVoice(float DurationSeconds)
 	DuckUntil = FMath::Max(DuckUntil, Now + FMath::Max(0.2f, DurationSeconds));
 }
 
-void AMarsMusicActor::Tick(float DeltaSeconds)
+bool AMarsMusicActor::UpdateFades(float /*UnusedDeltaTime*/)
 {
-	Super::Tick(DeltaSeconds);
-
-	Pump(AmbientProc, AmbientPcm);
-	Pump(BattleProc, BattlePcm);
-
+	const float DeltaSeconds = FadeInterval;
 	const float FadeRate = 1.f / FMath::Max(0.05f, CrossfadeSeconds);
 	AmbientVol = FMath::FInterpConstantTo(AmbientVol, AmbientTarget, DeltaSeconds, FadeRate * FMath::Max(AmbientLevel, 0.01f));
 	BattleVol = FMath::FInterpConstantTo(BattleVol, BattleTarget, DeltaSeconds, FadeRate * FMath::Max(BattleLevel, 0.01f));
@@ -275,7 +162,7 @@ void AMarsMusicActor::Tick(float DeltaSeconds)
 
 	if ((bVictoryPlayed || bGameOver) && AmbientVol < 0.01f && BattleVol < 0.01f)
 	{
-		// Loops have faded out; stop them so they don't keep pumping under the sting.
+		// Loops have faded out; stop them so they don't keep playing under the sting.
 		if (AmbientComp && AmbientComp->IsPlaying() && AmbientTarget <= 0.f)
 		{
 			AmbientComp->Stop();
@@ -287,6 +174,7 @@ void AMarsMusicActor::Tick(float DeltaSeconds)
 	}
 
 	ApplyVolumes();
+	return true; // keep ticking
 }
 
 void AMarsMusicActor::ApplyVolumes()

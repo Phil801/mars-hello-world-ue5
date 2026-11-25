@@ -61,19 +61,11 @@ void UMarsConversationDirector::AssignRoles()
 		ClaimedNames[i] = Names[i];
 	}
 
-	const TArray<FName, TInlineAllocator<3>> ArrivalIds = MarsDialogue::ArrivalLineIds();
-	for (int32 i = 0; i < 3; ++i)
-	{
-		ArrivalChoice[i] = ArrivalIds[Stream.RandRange(0, ArrivalIds.Num() - 1)];
-	}
-
 	AccuserId = static_cast<EMarsSpeakerId>(Stream.RandRange(0, 2));
 	do
 	{
 		AccusedId = static_cast<EMarsSpeakerId>(Stream.RandRange(0, 2));
 	} while (AccusedId == AccuserId);
-
-	AccuseLineId = (Stream.FRand() < 0.5f) ? MarsDialogueIds::Accuse : MarsDialogueIds::AccuseVariant;
 
 	MarsShowLog(FString::Printf(TEXT("Kevin hunt (seed %d): Martian is %s, X-Bot is %s, Venusian is %s; %s will accuse %s first"),
 		Seed,
@@ -115,30 +107,6 @@ ACombatantCharacter* UMarsConversationDirector::FindBySpeaker(EMarsSpeakerId Id)
 		}
 	}
 	return nullptr;
-}
-
-FName UMarsConversationDirector::PickArrivalLine(EMarsSpeakerId Speaker)
-{
-	const int32 Index = FMath::Clamp(static_cast<int32>(Speaker), 0, 2);
-	return ArrivalChoice[Index];
-}
-
-FName UMarsConversationDirector::PickAskLine(ACombatantCharacter* Asker)
-{
-	const int32 Index = FMath::Clamp(static_cast<int32>(SpeakerOf(Asker)), 0, 2);
-	const int32 Count = AskCountBySpeaker[Index]++;
-	return (Count == 0) ? MarsDialogueIds::AskAreYouKevin : MarsDialogueIds::AskAreYouKevinVariant;
-}
-
-FName UMarsConversationDirector::PickAccuseLine() const
-{
-	return AccuseLineId;
-}
-
-FName UMarsConversationDirector::PickKillLine()
-{
-	const int32 Count = KillLineCount++;
-	return (Count % 2 == 0) ? MarsDialogueIds::KillKevin : MarsDialogueIds::KillKevinVariant;
 }
 
 TArray<ACombatantCharacter*> UMarsConversationDirector::Living() const
@@ -231,7 +199,7 @@ void UMarsConversationDirector::EnqueueArrivalBeats(ACombatantCharacter* Newcome
 	const UMarsShowSettings* Settings = GetDefault<UMarsShowSettings>();
 	const float Gap = Settings->ConversationGapSeconds;
 
-	EnqueueSpeak(Newcomer, PickArrivalLine(SpeakerOf(Newcomer)), nullptr, true, true, Gap);
+	EnqueueSpeak(Newcomer, MarsDialogueIds::ArrivalHello, nullptr, true, true, Gap);
 
 	// First NPC to land asks the astronaut, who answers "No!"
 	if (ACombatantCharacter* P = Player.Get())
@@ -239,7 +207,7 @@ void UMarsConversationDirector::EnqueueArrivalBeats(ACombatantCharacter* Newcome
 		if (!bAskedPlayer && P->IsAlive() && !Newcomer->IsPlayerAstronaut())
 		{
 			bAskedPlayer = true;
-			EnqueueSpeak(Newcomer, PickAskLine(Newcomer), P, false, true, Gap);
+			EnqueueSpeak(Newcomer, MarsDialogueIds::AskAreYouKevin, P, false, true, Gap);
 			EnqueueSpeak(P, MarsDialogueIds::DenyKevin, Newcomer, false, true, Gap);
 		}
 	}
@@ -264,7 +232,7 @@ void UMarsConversationDirector::EnqueueArrivalBeats(ACombatantCharacter* Newcome
 		return;
 	}
 
-	EnqueueSpeak(Asker, PickAskLine(Asker), Newcomer, false, true, Gap);
+	EnqueueSpeak(Asker, MarsDialogueIds::AskAreYouKevin, Newcomer, false, true, Gap);
 	EnqueueSpeak(Newcomer, MarsDialogue::IdentityLineId(GetClaimedName(SpeakerOf(Newcomer))), Asker, false, true, Gap);
 	if (!Answered.Contains(Newcomer))
 	{
@@ -295,7 +263,7 @@ void UMarsConversationDirector::EnqueueClosingConversation()
 			if (Asker && P->IsAlive())
 			{
 				bAskedPlayer = true;
-				EnqueueSpeak(Asker, PickAskLine(Asker), P, false, true, Gap);
+				EnqueueSpeak(Asker, MarsDialogueIds::AskAreYouKevin, P, false, true, Gap);
 				EnqueueSpeak(P, MarsDialogueIds::DenyKevin, Asker, false, true, Gap);
 			}
 		}
@@ -324,7 +292,7 @@ void UMarsConversationDirector::EnqueueClosingConversation()
 		}
 		if (Asker)
 		{
-			EnqueueSpeak(Asker, PickAskLine(Asker), First, false, true, Gap);
+			EnqueueSpeak(Asker, MarsDialogueIds::AskAreYouKevin, First, false, true, Gap);
 			EnqueueSpeak(First, MarsDialogue::IdentityLineId(GetClaimedName(SpeakerOf(First))), Asker, false, true, Gap);
 			Answered.Add(First);
 		}
@@ -354,7 +322,7 @@ void UMarsConversationDirector::EnqueueClosingConversation()
 	// Resolve accuser/accused now if they have already arrived; PlayNext will re-resolve too.
 	ACombatantCharacter* AccuserPtr = FindBySpeaker(AccuserId);
 	ACombatantCharacter* AccusedPtr = FindBySpeaker(AccusedId);
-	EnqueueSpeak(AccuserPtr, PickAccuseLine(), AccusedPtr, true, true, 0.25f);
+	EnqueueSpeak(AccuserPtr, MarsDialogueIds::Accuse, AccusedPtr, true, true, 0.25f);
 
 	FMarsDialogueCue Fire;
 	Fire.Kind = EMarsDialogueCueKind::AccuserOpenFire;
@@ -391,7 +359,7 @@ void UMarsConversationDirector::NotifyDeath(ACombatantCharacter* Victim, ACombat
 	Cue.Kind = EMarsDialogueCueKind::Speak;
 	Cue.Speaker = Killer;
 	Cue.Address = Victim;
-	Cue.LineId = PickKillLine();
+	Cue.LineId = MarsDialogueIds::KillKevin;
 	Cue.DelaySeconds = 0.2f;
 	Cue.bFlourish = false;
 	Cue.bHoldForConversation = false;

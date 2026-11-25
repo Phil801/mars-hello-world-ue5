@@ -28,7 +28,7 @@ ACombatantAstronaut::ACombatantAstronaut()
 	Profile.MoveSpeed = 620.f;
 	Profile.PreferredRange = 800.f;
 	Profile.Aggression = 0.f;
-	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Astronaut_DenyKevin.VO_Astronaut_DenyKevin"));
+	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Astronaut_DenyKevin_Cue.VO_Astronaut_DenyKevin_Cue"));
 	Profile.RawVoiceFile = TEXT("VO_Astronaut_DenyKevin.wav");
 
 	FCombatantAttack Rifle;

@@ -4,14 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Containers/Ticker.h"
 #include "MarsMusicActor.generated.h"
 
 class UAudioComponent;
-class USoundWaveProcedural;
 class USoundBase;
 
 /**
- * Procedural / raw-WAV soundtrack:
+ * Sound Cue soundtrack (/Game/Audio/Music):
  *  - ambient Mars loop during arrivals and the Kevin search
  *  - 132 BPM battle loop, crossfaded in on the first shot
  *  - short victory sting
@@ -26,7 +26,6 @@ class MARSHELLOWORLD_API AMarsMusicActor : public AActor
 public:
 	AMarsMusicActor();
 
-	virtual void Tick(float DeltaSeconds) override;
 
 	void StartAmbient();
 	void NotifyFirstShot();
@@ -52,19 +51,15 @@ protected:
 	TObjectPtr<UAudioComponent> StingComp;
 
 private:
-	USoundBase* ResolveTrack(const TCHAR* FileStem, bool bLoop, TArray<uint8>& OutPcmForPump, int32& OutSampleRate, int32& OutChannels, float& OutDuration);
-	void Pump(USoundWaveProcedural* Proc, const TArray<uint8>& LoopPcm);
+
+	/** Fixed-interval fade/duck step (replaces Tick). Runs on the core ticker so it keeps going while the game is paused. */
+	bool UpdateFades(float /*UnusedDeltaTime*/);
 	void ApplyVolumes();
+
+	static constexpr float FadeInterval = 0.1f;
+	FTSTicker::FDelegateHandle FadeTickerHandle;
 	void StopLoops();
 
-	UPROPERTY(Transient)
-	TObjectPtr<USoundWaveProcedural> AmbientProc;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USoundWaveProcedural> BattleProc;
-
-	TArray<uint8> AmbientPcm;
-	TArray<uint8> BattlePcm;
 
 	float AmbientTarget = 0.f;
 	float BattleTarget = 0.f;

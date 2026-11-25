@@ -20,7 +20,7 @@ ACombatantMartian::ACombatantMartian()
 	Profile.MoveSpeed = 700.f;
 	Profile.PreferredRange = 520.f;
 	Profile.Aggression = 0.8f;
-	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Martian_ArrivalHello.VO_Martian_ArrivalHello"));
+	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Martian_ArrivalHello_Cue.VO_Martian_ArrivalHello_Cue"));
 	Profile.RawVoiceFile = TEXT("VO_Martian_ArrivalHello.wav");
 
 	FCombatantAttack Claw;

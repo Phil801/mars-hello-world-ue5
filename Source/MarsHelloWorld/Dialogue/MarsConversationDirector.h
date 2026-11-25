@@ -88,10 +88,6 @@ private:
 
 	ACombatantCharacter* FindBySpeaker(EMarsSpeakerId Id) const;
 	EMarsSpeakerId SpeakerOf(const ACombatantCharacter* Combatant) const;
-	FName PickArrivalLine(EMarsSpeakerId Speaker);
-	FName PickAskLine(ACombatantCharacter* Asker);
-	FName PickAccuseLine() const;
-	FName PickKillLine();
 	UMarsShowSubsystem* GetShow() const;
 	TArray<ACombatantCharacter*> Living() const;
 	int32 LivingCount() const;
@@ -110,16 +106,12 @@ private:
 	TWeakObjectPtr<ACombatantCharacter> Player;
 
 	EMarsClaimedName ClaimedNames[3] = { EMarsClaimedName::Phil, EMarsClaimedName::Tyler, EMarsClaimedName::Danyon };
-	FName ArrivalChoice[3];
 	EMarsSpeakerId AccuserId = EMarsSpeakerId::Martian;
 	EMarsSpeakerId AccusedId = EMarsSpeakerId::XBot;
-	FName AccuseLineId;
 
 	FRandomStream Stream;
 	int32 ExpectedCombatants = 3;
 	int32 Seed = 801;
-	int32 AskCountBySpeaker[3] = { 0, 0, 0 };
-	int32 KillLineCount = 0;
 	bool bPlaying = false;
 	bool bClosingQueued = false;
 	bool bStopped = false;

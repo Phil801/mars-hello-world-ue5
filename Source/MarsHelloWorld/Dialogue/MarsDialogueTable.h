@@ -44,7 +44,7 @@ struct FMarsDialogueLine
 	UPROPERTY(BlueprintReadOnly, Category = "Dialogue")
 	FString RawVoiceFile;
 
-	/** Imported SoundWave (Content/Python/mars_setup.py). Preferred when present. */
+	/** SoundCue /Game/Audio/<name>_Cue (wraps the imported SoundWave). Preferred when present. */
 	UPROPERTY(BlueprintReadOnly, Category = "Dialogue")
 	FSoftObjectPath VoiceAsset;
 };
@@ -54,21 +54,16 @@ namespace MarsDialogueIds
 {
 	extern const FName ArrivalHello;
 	extern const FName ArrivalSeenKevin;
-	extern const FName ArrivalVariant;
 	extern const FName AskAreYouKevin;
-	extern const FName AskAreYouKevinVariant;
 	extern const FName DenyPhil;
 	extern const FName DenyTyler;
 	extern const FName DenyOther;   // retired (archived WAVs); kept so old ids still resolve
 	extern const FName DenyDanyon;
 	extern const FName KeepLooking;
 	extern const FName Accuse;
-	extern const FName AccuseVariant;
 	extern const FName AllAreKevin;
 	extern const FName KillKevin;
-	extern const FName KillKevinVariant;
 	extern const FName DenyKevin;
-	extern const FName DenyKevinVariant;
 	extern const FName VictoryHateKevin;
 }
 
@@ -80,9 +75,6 @@ namespace MarsDialogue
 
 	/** Identity line for a claimed name: DenyPhil, DenyTyler, or DenyDanyon. */
 	MARSHELLOWORLD_API FName IdentityLineId(EMarsClaimedName Name);
-
-	/** The three arrival-line variants, in table order. */
-	MARSHELLOWORLD_API TArray<FName, TInlineAllocator<3>> ArrivalLineIds();
 
 	/** Null if that speaker has no such line (should not happen for the ids above). */
 	MARSHELLOWORLD_API const FMarsDialogueLine* FindLine(EMarsSpeakerId Speaker, FName LineId);
