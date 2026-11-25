@@ -380,9 +380,23 @@ void UMarsConversationDirector::PlayNext()
 		return;
 	}
 
+	const UMarsShowSubsystem* ShowForPhase = GetShow();
+	const EMarsShowPhase ShowPhase = ShowForPhase ? ShowForPhase->GetPhase() : EMarsShowPhase::Arrivals;
+	const bool bFightUnderway = ShowPhase == EMarsShowPhase::Fight || ShowPhase == EMarsShowPhase::Victory;
+
 	while (Cues.Num() > 0)
 	{
 		const FMarsDialogueCue& Next = Cues[0];
+		// Combat already started (e.g. the player fired first): drop the rest of the conversation and the
+		// staged accusation; kill lines and other non-holding lines still play.
+		if (bFightUnderway
+			&& ((Next.Kind == EMarsDialogueCueKind::Speak && Next.bHoldForConversation)
+				|| Next.Kind == EMarsDialogueCueKind::BeginAccusation || Next.Kind == EMarsDialogueCueKind::AccuserOpenFire
+				|| Next.Kind == EMarsDialogueCueKind::OthersJoinAccuser || Next.Kind == EMarsDialogueCueKind::FreeForAll))
+		{
+			Cues.RemoveAt(0);
+			continue;
+		}
 		if (Next.Kind == EMarsDialogueCueKind::Speak && (!Next.Speaker || !Next.Speaker->IsAlive()))
 		{
 			Cues.RemoveAt(0);

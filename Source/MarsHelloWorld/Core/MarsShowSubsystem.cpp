@@ -178,6 +178,27 @@ void UMarsShowSubsystem::NotifyFirstShot()
 	{
 		Music->NotifyFirstShot();
 	}
+
+	// A shot before the staged accusation fight (fight clock not started yet) starts combat right away.
+	// The accuser's opening volley comes after MarkFightClockStarted, so the normal path is unaffected.
+	// Single entry: the phase becomes Fight, and the director drops its remaining conversation cues.
+	if (FightStartTime < 0.f && Phase != EMarsShowPhase::Fight && Phase != EMarsShowPhase::Victory)
+	{
+		MarsShowLog(TEXT("First shot before the accusation: combat starts now"));
+		MarkFightClockStarted();
+		SetPhase(EMarsShowPhase::Fight);
+		AddCameraShake(0.6f);
+		for (ACombatantCharacter* C : GetCombatants(true))
+		{
+			// Anyone still flying in keeps entering; the director starts them fighting when they arrive.
+			const ECombatantState State = C->GetCombatState();
+			if (State != ECombatantState::Fighting && State != ECombatantState::Entering)
+			{
+				C->ClearTargetPin();
+				C->StartFighting();
+			}
+		}
+	}
 }
 
 void UMarsShowSubsystem::NotifyVoiceStarted(float DurationSeconds)
