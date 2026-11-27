@@ -30,7 +30,8 @@ public class MarsHelloWorld : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"UMG"
 		});
 
 		if (Target.bBuildEditor)
