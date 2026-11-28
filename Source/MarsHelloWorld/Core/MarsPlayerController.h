@@ -24,7 +24,7 @@ enum class EMarsViewMode : uint8
  * Player controller for the Earth astronaut, plus an optional attract / debug show camera.
  * Enhanced Input actions are created in C++ at runtime so the project needs no .uasset input files.
  *
- * Play: WASD move, mouse look, LMB fire, Space jump, Left Shift sprint.
+ * Play: WASD move, mouse look, LMB fire, Alt rifle-butt melee, Space jump, Left Shift sprint.
  * Meta: C cycle camera (first person / director / wide / low), P slow-mo, R restart / Respawn, H help, Esc quit.
  */
 UCLASS()
@@ -91,6 +91,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> FireAction;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MeleeAction;
+
 private:
 	void EnsureInputObjects();
 	ACombatantAstronaut* GetAstronaut() const;
@@ -109,6 +112,7 @@ private:
 	void OnSprintCompleted();
 	void OnFireStarted();
 	void OnFireCompleted();
+	void OnMeleeStarted();
 
 	void ApplyViewMode();
 

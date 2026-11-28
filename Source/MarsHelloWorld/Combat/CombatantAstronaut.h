@@ -8,6 +8,7 @@
 
 class UCameraComponent;
 class USpringArmComponent;
+class USpotLightComponent;
 
 /**
  * Playable Earth astronaut: first-person camera, primitive arms and rifle, regenerating
@@ -27,7 +28,7 @@ public:
 	virtual void StartFighting() override;
 	virtual void StartFightingAt(ACombatantCharacter* InitialTarget, bool bPinTarget, bool bReadyToFire = false) override;
 	virtual void Celebrate() override;
-	virtual void ReceiveMarsDamage(float Amount, ACombatantCharacter* Source, FGameplayTag DamageType, const FVector& HitLocation, const FVector& KnockbackVelocity) override;
+	virtual void ReceiveMarsDamage(float Amount, ACombatantCharacter* Source, FGameplayTag DamageType, const FVector& HitLocation, const FVector& KnockbackVelocity, bool bHitReact = true) override;
 
 	void PrepareAsPlayer(const FVector& InArenaCenter, int32 InSeed);
 	void SetFirstPersonVisible(bool bFirstPerson);
@@ -40,6 +41,8 @@ public:
 	void OnJump();
 	void StartFire();
 	void StopFire();
+	/** Rifle-butt strike (the RifleButt melee attack), bound to Alt by AMarsPlayerController. */
+	void MeleeStrike();
 
 	UFUNCTION(BlueprintPure, Category = "Astronaut")
 	float GetShield() const { return Shield; }
@@ -72,10 +75,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astronaut")
 	TObjectPtr<UStaticMeshComponent> ShieldBubble;
 
+	/** Helmet lamp, parented to the first-person camera so it points where the player looks. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astronaut")
+	TObjectPtr<USpotLightComponent> HeadLight;
+
 private:
 	void TickShield(float DeltaSeconds);
 	void FireWeapon();
 	const FCombatantAttack* GetRifleAttack() const;
+	const FCombatantAttack* GetMeleeAttack() const;
+	ACombatantCharacter* FindMeleeVictim(const FCombatantAttack& Attack) const;
+	AMarsProjectile* FindMeleeOrb(const FCombatantAttack& Attack) const;
 	float Shield = 150.f;
 	float MaxShield = 150.f;
 	float ShieldRegenPerSecond = 35.f;
@@ -84,6 +94,8 @@ private:
 	float ShieldFlash = 0.f;
 	float FireCooldown = 0.f;
 	float Recoil = 0.f;
+	float MeleeSwing = 0.f;
+	float MeleeReadyTime = 0.f;
 	float WalkBob = 0.f;
 	float SprintMultiplier = 1.65f;
 	bool bSprinting = false;

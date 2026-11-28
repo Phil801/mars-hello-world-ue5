@@ -268,7 +268,12 @@ void UMarsShowSubsystem::CheckForWinner()
 
 void UMarsShowSubsystem::ReportDamage(ACombatantCharacter* Victim, float Amount, const FVector& Where, const FLinearColor& Color)
 {
-	AddFloatingText(Where, FString::Printf(TEXT("%d"), FMath::RoundToInt(Amount)), Color, FMath::Clamp(0.8f + Amount / 40.f, 0.8f, 2.2f));
+	const int32 Shown = FMath::RoundToInt(Amount);
+	if (Shown <= 0)
+	{
+		return; // sub-1 ticks (e.g. 1 DPS * 0.05 s) used to float a "0"
+	}
+	AddFloatingText(Where, FString::Printf(TEXT("%d"), Shown), Color, FMath::Clamp(0.8f + Amount / 40.f, 0.8f, 2.2f));
 	AddCameraShake(FMath::Clamp(Amount / 120.f, 0.05f, 0.35f));
 }
 

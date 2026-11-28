@@ -67,7 +67,7 @@ You need a 64-bit Windows PC with a DirectX 12 GPU. To build from source instead
 
 6. Press **Play** (Alt+P). You spawn as the astronaut in first person.
 
-   Controls: **WASD** move, **mouse** look, **LMB** fire, **Space** jump, **Left Shift** sprint,
+   Controls: **WASD** move, **mouse** look, **LMB** fire, **Alt** rifle-butt melee, **Space** jump, **Left Shift** sprint,
    **C** cycle camera (first person, then the old director / wide-orbit / low-action attract views),
    **P** slow motion, **R** restart, **H** hide help, **Esc** quit. On victory, click **Respawn**
    (or press **R**) to restart the round, or click **Quit**.

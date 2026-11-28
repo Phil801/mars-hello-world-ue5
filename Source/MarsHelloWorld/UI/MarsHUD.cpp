@@ -295,7 +295,7 @@ void AMarsHUD::DrawHelp()
 		}
 	}
 	const FString Help = FString::Printf(
-		TEXT("WASD move   Mouse look   LMB fire   Space jump   Shift sprint   C camera (%s)   P slow-mo   R restart   H hide help   Esc quit"),
+		TEXT("WASD move   Mouse look   LMB fire   Alt melee   Space jump   Shift sprint   C camera (%s)   P slow-mo   R restart   H hide help   Esc quit"),
 		*CamName);
 	DrawShadowedText(Help, FLinearColor(1.f, 1.f, 1.f, 0.75f), 24.f * S, Canvas->ClipY - 36.f * S, GEngine->GetSmallFont(), 1.05f * S);
 }

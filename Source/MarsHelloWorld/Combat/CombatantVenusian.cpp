@@ -1,7 +1,10 @@
 // Copyright (c) 2026 Phil Burns. MIT License (see LICENSE).
 
 #include "Combat/CombatantVenusian.h"
+#include "Audio/MarsSfx.h"
 #include "Core/MarsGameplayTags.h"
+#include "Core/MarsShowSubsystem.h"
+#include "TimerManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -17,11 +20,12 @@ ACombatantVenusian::ACombatantVenusian()
 	Profile.UIColor = FLinearColor(1.f, 0.45f, 0.85f);
 	Profile.MaxHealth = 560.f;
 	Profile.EntryStyle = EEntryStyle::Hover;
-	Profile.HoverHeight = 160.f;
+	Profile.HoverHeight = 320.f; // was 160: floats twice as high
 	Profile.MoveSpeed = 500.f;
 	Profile.FlySpeed = 1100.f;
-	Profile.PreferredRange = 800.f;
-	Profile.Aggression = 0.35f;
+	Profile.PreferredRange = 1200.f; // was 800: stands off well outside Lash (730) and pulse (500) trigger range
+	Profile.Aggression = 0.f;        // was 0.35: never charges in for melee
+	Profile.bHoldStandoff = true;    // backs off to PreferredRange; Lash/Pulse only when a target comes to it
 	Profile.VoiceAsset = FSoftObjectPath(TEXT("/Game/Audio/VO_Venusian_ArrivalHello_Cue.VO_Venusian_ArrivalHello_Cue"));
 	Profile.RawVoiceFile = TEXT("VO_Venusian_ArrivalHello.wav");
 
@@ -31,14 +35,26 @@ ACombatantVenusian::ACombatantVenusian()
 	Orb.DamageType = MarsTags::Damage_Plasma;
 	Orb.Damage = 28.f;
 	Orb.MinRange = 300.f;
-	Orb.MaxRange = 2400.f;
-	Orb.Cooldown = 2.3f;
+	Orb.MaxRange = 2900.f; // +500 range
+	Orb.Cooldown = 3.0f;
 	Orb.Weight = 2.f;
-	Orb.ProjectileSpeed = 1100.f;
-	Orb.HomingAcceleration = 2200.f;
-	Orb.ProjectileRadius = 30.f;
-	Orb.Knockback = 400.f;
-	Orb.Color = FLinearColor(1.f, 0.2f, 0.9f);
+	// Floaty: launched slowly (100), then the homing pull speeds it up toward the target, capped at 2000 cm/s.
+	// Turn-rate steering curls it back tightly after an overshoot; accel stays modest so the ramp stays visible.
+	Orb.ProjectileSpeed = 100.f;
+	Orb.HomingAcceleration = 1600.f;
+	Orb.HomingTurnRateDeg = 180.f;
+	Orb.MinGroundClearance = 100.f; // hover: bottom stays at least 1 m above the ground, including as it swells
+	Orb.ProjectileMaxSpeed = 2000.f;
+	Orb.ProjectileLifetime = 8.f;
+	Orb.FadeOutDuration = 3.f;
+	Orb.bMassless = true; // plasma: no drop
+	Orb.ProjectileRadius = 50.f;
+	Orb.ProjectileMaxRadius = 150.f;
+	Orb.RadiusGrowStartDistance = 1500.f;
+	Orb.bBlocksProjectiles = true;
+	Orb.ProjectileHealth = 50.f;
+	Orb.Knockback = 100.f;
+	Orb.Color = FLinearColor::FromSRGBColor(FColor(0x80, 0xAA, 0xFF)); // #80AAFF
 	Profile.Attacks.Add(Orb);
 
 	FCombatantAttack Pulse;
@@ -46,11 +62,12 @@ ACombatantVenusian::ACombatantVenusian()
 	Pulse.Kind = EAttackKind::Pulse;
 	Pulse.DamageType = MarsTags::Damage_Sonic;
 	Pulse.Damage = 34.f;
-	Pulse.MaxRange = 420.f;
-	Pulse.Radius = 460.f;
+	Pulse.MaxRange = 500.f; // trigger when an enemy comes within 5 m
+	Pulse.Radius = 550.f; // covers the 5 m trigger, plus a little slack
 	Pulse.Cooldown = 4.0f;
 	Pulse.Weight = 1.5f;
-	Pulse.Knockback = 950.f;
+	Pulse.Knockback = 1400.f; // cm/s; pulse path adds lift + a steering lock so this actually shoves
+	Pulse.WindUp = 1.0f; // "Get away, you!" plays during the wind-up, then the pulse (and thunder) goes off
 	Pulse.Color = FLinearColor(1.f, 0.75f, 0.4f);
 	Profile.Attacks.Add(Pulse);
 
@@ -59,9 +76,9 @@ ACombatantVenusian::ACombatantVenusian()
 	Lash.Kind = EAttackKind::Melee;
 	Lash.DamageType = MarsTags::Damage_Melee;
 	Lash.Damage = 20.f;
-	Lash.MaxRange = 230.f;
+	Lash.MaxRange = 730.f; // +500 range
 	Lash.Cooldown = 1.6f;
-	Lash.WindUp = 0.15f;
+	Lash.WindUp = 0.f; // hit resolves immediately; SonicPulse keeps its 1.0 s wind-up
 	Lash.Knockback = 500.f;
 	Profile.Attacks.Add(Lash);
 }
@@ -128,6 +145,32 @@ void ACombatantVenusian::OnGreetingFlourish()
 void ACombatantVenusian::OnAttackFired(const FCombatantAttack& Attack)
 {
 	AttackPoseTime = GetAge();
+	if (Attack.Kind == EAttackKind::Projectile)
+	{
+		MarsSfx::PlayFireSound(this, MarsSfx::VenusianPop, GetMuzzleLocation());
+	}
+	else if (Attack.Kind == EAttackKind::Pulse)
+	{
+		// Wind-up: shout now (played 2D like every other voice line, with a caption)...
+		if (USoundBase* Voice = LoadObject<USoundBase>(nullptr, MarsSfx::VenusianGetAwayYouVoice))
+		{
+			UGameplayStatics::SpawnSound2D(this, Voice);
+		}
+		if (UMarsShowSubsystem* Show = GetShow())
+		{
+			Show->ShowCaption(Profile.DisplayName, LOCTEXT("Venusian_GetAwayYou", "Get away, you!"), Profile.UIColor, Attack.WindUp + 0.4f);
+		}
+		// ...and the thunderclap lands with the pulse itself. ACombatantCharacter::ExecutePulse delays the blast by the
+		// same WindUp and skips it under the same conditions (dead, or the fight is over), so sound and blast stay in sync.
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			if (IsAlive() && GetCombatState() == ECombatantState::Fighting)
+			{
+				MarsSfx::PlayFireSound(this, MarsSfx::VenusianThunder, GetActorLocation());
+			}
+		}), FMath::Max(0.05f, Attack.WindUp), false);
+	}
 }
 
 FVector ACombatantVenusian::GetMuzzleLocation() const

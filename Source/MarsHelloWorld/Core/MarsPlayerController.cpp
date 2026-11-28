@@ -47,6 +47,7 @@ void AMarsPlayerController::EnsureInputObjects()
 	MakeBool(JumpAction, TEXT("IA_Jump"));
 	MakeBool(SprintAction, TEXT("IA_Sprint"));
 	MakeBool(FireAction, TEXT("IA_Fire"));
+	MakeBool(MeleeAction, TEXT("IA_Melee"));
 	MakeAxis(MoveForwardAction, TEXT("IA_MoveForward"), EInputActionValueType::Axis1D);
 	MakeAxis(MoveRightAction, TEXT("IA_MoveRight"), EInputActionValueType::Axis1D);
 	MakeAxis(LookAction, TEXT("IA_Look"), EInputActionValueType::Axis2D);
@@ -69,6 +70,8 @@ void AMarsPlayerController::EnsureInputObjects()
 		MappingContext->MapKey(SprintAction, EKeys::Gamepad_LeftThumbstick);
 		MappingContext->MapKey(FireAction, EKeys::LeftMouseButton);
 		MappingContext->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
+		MappingContext->MapKey(MeleeAction, EKeys::LeftAlt);
+		MappingContext->MapKey(MeleeAction, EKeys::RightAlt);
 
 		auto AddNegated = [this](UInputAction* Action, FKey Key)
 		{
@@ -128,6 +131,7 @@ void AMarsPlayerController::SetupInputComponent()
 		EIC->BindAction(SprintAction, ETriggerEvent::Completed, this, &AMarsPlayerController::OnSprintCompleted);
 		EIC->BindAction(FireAction, ETriggerEvent::Started, this, &AMarsPlayerController::OnFireStarted);
 		EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AMarsPlayerController::OnFireCompleted);
+		EIC->BindAction(MeleeAction, ETriggerEvent::Started, this, &AMarsPlayerController::OnMeleeStarted);
 	}
 	else
 	{
@@ -345,6 +349,17 @@ void AMarsPlayerController::OnFireCompleted()
 	if (ACombatantAstronaut* A = GetAstronaut())
 	{
 		A->StopFire();
+	}
+}
+
+void AMarsPlayerController::OnMeleeStarted()
+{
+	if (IsGameplayInputAllowed())
+	{
+		if (ACombatantAstronaut* A = GetAstronaut())
+		{
+			A->MeleeStrike();
+		}
 	}
 }
 

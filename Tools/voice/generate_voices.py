@@ -76,6 +76,7 @@ CHARACTERS = {
         "AllAreKevin": "Wait... you're ALL Kevin!",
         "KillKevin": "I killed Kevin!",
         "KillKevinVariant": "I killed Kevin! Finally!",
+        "GetAwayYou": "Get away, you!",  # sonic pulse attack bark
     }),
     "Astronaut": (199, 1.00, {
         "DenyKevin": "No!",

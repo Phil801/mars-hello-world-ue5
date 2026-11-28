@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Phil Burns. MIT License (see LICENSE).
 
 #include "Combat/CombatantAstronaut.h"
+#include "Audio/MarsSfx.h"
 #include "Combat/MarsHealthComponent.h"
 #include "Combat/MarsProjectile.h"
 #include "Combat/MarsHitFlash.h"
@@ -14,8 +15,16 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 
 #define LOCTEXT_NAMESPACE "MarsCombatants"
+
+namespace
+{
+	/** The lamp sits this far in front of the eye so the first-person arms and rifle (18..60 cm ahead) are behind it. */
+	constexpr float HeadLightForwardOffset = 65.f;
+}
 
 ACombatantAstronaut::ACombatantAstronaut()
 {
@@ -46,6 +55,25 @@ ACombatantAstronaut::ACombatantAstronaut()
 	Rifle.Color = FLinearColor(1.f, 0.85f, 0.25f);
 	Profile.Attacks.Add(Rifle);
 
+	// Player-only (the astronaut has no AI brain): Alt swings the rifle stock. Stats sit with the other melees
+	// (ClawSlam 42/240/1.5s, RocketPunch 38/260/2.2s); slightly weaker since the rifle is the main weapon.
+	FCombatantAttack Butt;
+	Butt.Name = TEXT("RifleButt");
+	Butt.Kind = EAttackKind::Melee;
+	Butt.DamageType = MarsTags::Damage_Melee;
+	Butt.Damage = 34.f;
+	Butt.MaxRange = 230.f;
+	Butt.Cooldown = 1.4f;
+	Butt.Weight = 1.f;
+	Butt.WindUp = 0.f; // same as the other melees: the swing pose starts now and the hit resolves now
+	Butt.Knockback = 850.f;
+	Butt.bSwatsProjectiles = true; // rifle-butt knocks hostile orbs away, same strength as ClawSlam / RocketPunch
+	Butt.bSwatsOnlyThreatening = false; // the player aims the swing, so any orb in reach counts
+	Butt.SwatSpeed = 2000.f;
+	Butt.SwatHomingSuspend = 0.4f;
+	Butt.Color = FLinearColor(0.9f, 0.9f, 0.85f);
+	Profile.Attacks.Add(Butt);
+
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 	bUseControllerRotationYaw = true;
@@ -73,11 +101,30 @@ ACombatantAstronaut::ACombatantAstronaut()
 	ShieldBubble->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ShieldBubble->SetCastShadow(false);
 	ShieldBubble->SetVisibility(false);
+
+	// Helmet lamp on the first-person camera, so it turns and pitches with the view.
+	HeadLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("HeadLight"));
+	HeadLight->SetupAttachment(FirstPersonCamera);
+	HeadLight->SetRelativeLocationAndRotation(FVector(HeadLightForwardOffset, 0.f, 0.f), FRotator::ZeroRotator);
+	HeadLight->SetMobility(EComponentMobility::Movable);
+	HeadLight->IntensityUnits = ELightUnits::Candelas;
+	HeadLight->Intensity = 10.f;
+	HeadLight->AttenuationRadius = 2000.f;
+	HeadLight->InnerConeAngle = 5.f;
+	HeadLight->OuterConeAngle = 20.f;
+	HeadLight->LightColor = FColor(0xF0, 0xF0, 0xFF); // #F0F0FF (sRGB)
+	HeadLight->CastShadows = false; // a moving shadowed spot is costly; the cone already reads clearly without shadows
 }
 
 void ACombatantAstronaut::BeginPlay()
 {
 	Super::BeginPlay();
+	// No aura light on the Astronaut, ever.
+	if (AuraLight)
+	{
+		AuraLight->SetIntensity(0.f);
+		AuraLight->SetVisibility(false);
+	}
 	if (Health)
 	{
 		Health->SetImmortal(true, 1.f);
@@ -117,9 +164,10 @@ void ACombatantAstronaut::BuildBody()
 	AddPart(TEXT("TP_GloveR"), EMarsShape::Sphere, FVector(0.f, 40.f, 76.f), FRotator::ZeroRotator, FVector(0.14f), Orange);
 
 	// First-person arms and rifle, parented to the camera so they pitch with the look.
-	auto FP = [this](FName Name, EMarsShape Shape, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Color, float Glow = 0.f)
+	UMaterialInterface* RifleMat = MarsAssets::GetRifleMaterial();
+	auto FP = [this](FName Name, EMarsShape Shape, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Color, float Glow = 0.f, UMaterialInterface* MaterialOverride = nullptr)
 	{
-		UStaticMeshComponent* Part = AddPart(Name, Shape, Loc, Rot, Scale, Color, Glow, ArmsRoot);
+		UStaticMeshComponent* Part = AddPart(Name, Shape, Loc, Rot, Scale, Color, Glow, ArmsRoot, MaterialOverride);
 		if (Part)
 		{
 			Part->SetCastShadow(false);
@@ -131,9 +179,9 @@ void ACombatantAstronaut::BuildBody()
 	FP(TEXT("FP_GloveR"), EMarsShape::Sphere, FVector(14.f, 16.f, -10.f), FRotator::ZeroRotator, FVector(0.12f), Orange);
 	FP(TEXT("FP_ArmL"), EMarsShape::Cylinder, FVector(6.f, -16.f, -8.f), FRotator(70.f, -12.f, 0.f), FVector(0.09f, 0.09f, 0.32f), Suit);
 	FP(TEXT("FP_GloveL"), EMarsShape::Sphere, FVector(18.f, -14.f, -14.f), FRotator::ZeroRotator, FVector(0.1f), Orange);
-	FP(TEXT("FP_Rifle"), EMarsShape::Cube, FVector(28.f, 10.f, -8.f), FRotator::ZeroRotator, FVector(0.55f, 0.1f, 0.1f), Dark);
-	FP(TEXT("FP_Barrel"), EMarsShape::Cylinder, FVector(62.f, 10.f, -8.f), FRotator(90.f, 0.f, 0.f), FVector(0.05f, 0.05f, 0.28f), Dark);
-	FP(TEXT("FP_Stock"), EMarsShape::Cube, FVector(4.f, 10.f, -6.f), FRotator::ZeroRotator, FVector(0.16f, 0.08f, 0.12f), Dark);
+	FP(TEXT("FP_Rifle"), EMarsShape::Cube, FVector(28.f, 10.f, -8.f), FRotator::ZeroRotator, FVector(0.55f, 0.1f, 0.1f), Dark, 0.f, RifleMat);
+	FP(TEXT("FP_Barrel"), EMarsShape::Cylinder, FVector(62.f, 10.f, -8.f), FRotator(90.f, 0.f, 0.f), FVector(0.05f, 0.05f, 0.28f), Dark, 0.f, RifleMat);
+	FP(TEXT("FP_Stock"), EMarsShape::Cube, FVector(4.f, 10.f, -6.f), FRotator::ZeroRotator, FVector(0.16f, 0.08f, 0.12f), Dark, 0.f, RifleMat);
 	FP(TEXT("FP_Sight"), EMarsShape::Cube, FVector(22.f, 10.f, -1.f), FRotator::ZeroRotator, FVector(0.08f, 0.04f, 0.08f), Orange, 2.f);
 
 	if (UStaticMesh* Sphere = MarsAssets::GetShape(EMarsShape::Sphere))
@@ -183,7 +231,9 @@ void ACombatantAstronaut::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	TickShield(DeltaSeconds);
 	FireCooldown = FMath::Max(0.f, FireCooldown - DeltaSeconds);
+
 	Recoil = FMath::FInterpTo(Recoil, 0.f, DeltaSeconds, 10.f);
+	MeleeSwing = FMath::FInterpTo(MeleeSwing, 0.f, DeltaSeconds, 7.f);
 	ShieldFlash = FMath::FInterpTo(ShieldFlash, 0.f, DeltaSeconds, 4.f);
 
 	if (bWantsFire)
@@ -197,8 +247,9 @@ void ACombatantAstronaut::Tick(float DeltaSeconds)
 		WalkBob += DeltaSeconds * (6.f + 8.f * Speed) * (bSprinting ? 1.3f : 1.f);
 		const float BobY = 1.2f * Speed * FMath::Sin(WalkBob);
 		const float BobZ = 0.8f * Speed * FMath::Abs(FMath::Sin(WalkBob * 2.f));
-		ArmsRoot->SetRelativeLocation(FVector(18.f, 8.f + BobY, -18.f + BobZ - Recoil * 4.f));
-		ArmsRoot->SetRelativeRotation(FRotator(-Recoil * 6.f, 0.f, 0.f));
+		// MeleeSwing jabs the arms forward and twists the rifle so the stock leads.
+		ArmsRoot->SetRelativeLocation(FVector(18.f + MeleeSwing * 16.f, 8.f + BobY - MeleeSwing * 7.f, -18.f + BobZ - Recoil * 4.f + MeleeSwing * 3.f));
+		ArmsRoot->SetRelativeRotation(FRotator(-Recoil * 6.f + MeleeSwing * 10.f, MeleeSwing * 35.f, -MeleeSwing * 20.f));
 	}
 
 	GetCharacterMovement()->MaxWalkSpeed = Profile.MoveSpeed * (bSprinting ? SprintMultiplier : 1.f);
@@ -241,7 +292,14 @@ void ACombatantAstronaut::OnGreetingFlourish()
 void ACombatantAstronaut::OnAttackFired(const FCombatantAttack& Attack)
 {
 	AttackPoseTime = GetAge();
+	if (Attack.Kind == EAttackKind::Melee)
+	{
+		MeleeSwing = 1.f;
+		MarsSfx::PlayFireSound(this, MarsSfx::AstronautRifleButt, GetActorLocation() + GetActorForwardVector() * 80.f);
+		return;
+	}
 	Recoil = 1.f;
+	MarsSfx::PlayFireSound(this, MarsSfx::AstronautRifle, GetMuzzleLocation());
 }
 
 void ACombatantAstronaut::StartFighting()
@@ -268,7 +326,7 @@ void ACombatantAstronaut::Celebrate()
 	SpeakLine(MarsDialogueIds::VictoryHateKevin, nullptr, false, false);
 }
 
-void ACombatantAstronaut::ReceiveMarsDamage(float Amount, ACombatantCharacter* Source, FGameplayTag DamageType, const FVector& HitLocation, const FVector& KnockbackVelocity)
+void ACombatantAstronaut::ReceiveMarsDamage(float Amount, ACombatantCharacter* Source, FGameplayTag DamageType, const FVector& HitLocation, const FVector& KnockbackVelocity, bool bHitReact)
 {
 	if (GetCombatState() != ECombatantState::Fighting)
 	{
@@ -293,10 +351,15 @@ void ACombatantAstronaut::ReceiveMarsDamage(float Amount, ACombatantCharacter* S
 	TimeSinceHit = 0.f;
 	ShieldFlash = 1.f;
 	const FLinearColor HitColor = Source ? Source->GetProfile().UIColor : FLinearColor(0.5f, 0.9f, 1.f);
-	AMarsHitFlash::Spawn(GetWorld(), HitLocation, HitColor, FMath::Clamp(Scaled / 25.f, 0.6f, 2.2f), 0.3f, EMarsShape::Sphere);
+	if (bHitReact)
+	{
+		AMarsHitFlash::Spawn(GetWorld(), HitLocation, HitColor, FMath::Clamp(Scaled / 25.f, 0.6f, 2.2f), 0.3f, EMarsShape::Sphere);
+	}
 	if (!KnockbackVelocity.IsNearlyZero())
 	{
-		KickVelocity(KnockbackVelocity * 0.45f, true, false); // reduced so the player stays controllable
+		// Reduced so the player stays controllable, but with some lift: a purely horizontal kick on the ground is
+		// eaten by ground friction within a frame or two and the player barely moves.
+		KickVelocity(FVector(KnockbackVelocity.X * 0.55f, KnockbackVelocity.Y * 0.55f, KnockbackVelocity.Z * 0.5f), true, true);
 	}
 	if (Show)
 	{
@@ -333,6 +396,75 @@ FVector ACombatantAstronaut::GetMuzzleLocation() const
 const FCombatantAttack* ACombatantAstronaut::GetRifleAttack() const
 {
 	return Profile.Attacks.Num() > 0 ? &Profile.Attacks[0] : nullptr;
+}
+
+const FCombatantAttack* ACombatantAstronaut::GetMeleeAttack() const
+{
+	return Profile.Attacks.FindByPredicate([](const FCombatantAttack& A) { return A.Kind == EAttackKind::Melee; });
+}
+
+ACombatantCharacter* ACombatantAstronaut::FindMeleeVictim(const FCombatantAttack& Attack) const
+{
+	// Nearest living combatant roughly in front (within ~60 degrees) and a little past melee range.
+	const UMarsShowSubsystem* Show = GetShow();
+	if (!Show)
+	{
+		return nullptr;
+	}
+	const FVector Here = GetActorLocation();
+	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	const float Reach = Attack.MaxRange * 1.25f;
+	ACombatantCharacter* Best = nullptr;
+	float BestDist = Reach;
+	for (ACombatantCharacter* Other : Show->GetCombatants(true))
+	{
+		if (!Other || Other == this)
+		{
+			continue;
+		}
+		const FVector Delta = Other->GetActorLocation() - Here;
+		const float D = static_cast<float>(Delta.Size2D());
+		if (D <= BestDist && FVector::DotProduct(Delta.GetSafeNormal2D(), Fwd) >= 0.5f)
+		{
+			Best = Other;
+			BestDist = D;
+		}
+	}
+	return Best;
+}
+
+AMarsProjectile* ACombatantAstronaut::FindMeleeOrb(const FCombatantAttack& Attack) const
+{
+	// Any hostile destructible orb in melee reach and roughly in front (same ~60 deg cone as a character victim).
+	return FindOrbInMeleeReach(Attack, true);
+}
+
+void ACombatantAstronaut::MeleeStrike()
+{
+	const ECombatantState State = GetCombatState();
+	if (State == ECombatantState::Dead || State == ECombatantState::Victorious || !IsAlive())
+	{
+		return;
+	}
+	const FCombatantAttack* Attack = GetMeleeAttack();
+	const UWorld* World = GetWorld();
+	if (!Attack || !World || World->GetTimeSeconds() < MeleeReadyTime)
+	{
+		return;
+	}
+	MeleeReadyTime = World->GetTimeSeconds() + Attack->Cooldown;
+	OnAttackFired(*Attack);
+	if (UMarsShowSubsystem* Show = GetShow())
+	{
+		Show->NotifyFirstShot();
+	}
+	// Lunge + immediate hit (WindUp is 0). An orb in reach is swatted even if no one is standing in front.
+	ACombatantCharacter* Victim = FindMeleeVictim(*Attack);
+	AMarsProjectile* Orb = FindMeleeOrb(*Attack);
+	if (Victim || Orb)
+	{
+		ExecuteMelee(*Attack, Victim, Orb);
+	}
 }
 
 void ACombatantAstronaut::FireWeapon()

@@ -25,6 +25,10 @@ public:
 
 	static AMarsHitFlash* Spawn(UWorld* World, const FVector& Location, const FLinearColor& Color, float MaxScale, float Lifetime, EMarsShape Shape);
 
+	/** A sphere that keeps growing from StartScale to EndScale for Lifetime seconds while fading to transparent, then goes away.
+	 *  Driven by a ~30 Hz timer (no Tick). Uses the translucent /Game/Materials/M_MarsFade ("Opacity" param) when present. */
+	static AMarsHitFlash* SpawnExpanding(UWorld* World, const FVector& Location, const FLinearColor& Color, float StartScale, float EndScale, float Lifetime, bool bFlatDisc = false);
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -39,6 +43,15 @@ protected:
 
 private:
 	void Setup(const FLinearColor& InColor, float InMaxScale, float InLifetime, EMarsShape InShape);
+	void UpdateExpanding();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> FadeMaterial;
+
+	FTimerHandle ExpandTimer;
+	float StartScale = 0.f;
+	float SpawnTime = 0.f;
+	bool bExpanding = false;
 
 	float MaxScale = 1.f;
 	float Lifetime = 0.3f;
