@@ -34,6 +34,12 @@ public class MarsHelloWorld : ModuleRules
 			"UMG"
 		});
 
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			// MarsRandom::MakeTrueRandomSeed uses BCryptGenRandom.
+			PublicSystemLibraries.Add("Bcrypt.lib");
+		}
+
 		if (Target.bBuildEditor)
 		{
 			// UMarsArenaBuilder registers the moon material instances it creates.

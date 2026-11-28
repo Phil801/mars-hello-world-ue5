@@ -6,6 +6,7 @@
 #include "MarsHelloWorld.h"
 #include "World/MarsTerrain.h"
 #include "Core/MarsShowSettings.h"
+#include "Core/MarsRandom.h"
 #include "Engine/World.h"
 
 namespace
@@ -335,39 +336,98 @@ void AMarsRockField::ReplaceShapesWithRocks()
 
 void AMarsRockField::RegenerateRocks()
 {
+	Modify();
+	Boulders->Modify();
+	Slabs->Modify();
+	ScatterRocks(MarsRandom::MakeTrueRandomSeed(), false);
+}
+#endif
+
+void AMarsRockField::BeginPlay()
+{
+	Super::BeginPlay();
+	UWorld* World = GetWorld();
+	if (bScatterOnBeginPlay && World && World->IsGameWorld())
+	{
+		ScatterRocks(MarsRandom::MakeTrueRandomSeed(), true);
+	}
+}
+
+void AMarsRockField::ScatterRocks(int32 RockSeed, bool bSnapToGround)
+{
 	UWorld* World = GetWorld();
 	if (!World)
 	{
 		return;
 	}
-	// Same sequence as UMarsArenaBuilder: seed -> height field -> rock layout.
+	// Same sequence as UMarsArenaBuilder: seed -> height field -> rock layout. AMarsTerrain has no BeginPlay
+	// logic and the temporary is destroyed before this returns, so AMarsGameMode never sees it.
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
+#if WITH_EDITOR
 	Params.bHideFromSceneOutliner = true;
+#endif
 	AMarsTerrain* Height = World->SpawnActor<AMarsTerrain>(AMarsTerrain::StaticClass(), FTransform::Identity, Params);
 	if (!Height)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("MarsRockField: could not spawn the temporary AMarsTerrain."));
 		return;
 	}
-	const int32 Seed = GetDefault<UMarsShowSettings>()->RandomSeed;
-	FRandomStream Stream(Seed);
-	Height->InitHeightField(Stream);
+	// Heights come from the seed that built the saved landscape; the scatter itself comes from RockSeed.
+	const int32 HeightSeed = TerrainSeed != 0 ? TerrainSeed : GetDefault<UMarsShowSettings>()->RandomSeed;
+	FRandomStream HeightStream(HeightSeed);
+	Height->InitHeightField(HeightStream);
+	FRandomStream Stream(RockSeed);
 	Height->SetRockCount(FMath::RoundToInt(Height->GetRockCount() * RockDensity));
 	TArray<FTransform> BoulderShapes, SlabShapes;
 	Height->ComputeRockTransforms(Stream, BoulderShapes, SlabShapes);
 	TArray<FTransform> PebbleCandidates;
-	ComputePebbleCandidates(Height, Seed, GetPebbleCount(), PebbleCandidates);
+	ComputePebbleCandidates(Height, RockSeed, GetPebbleCount(), PebbleCandidates);
 	TArray<FTransform> BoulderCandidates;
-	ComputeBoulderCandidates(Height, Seed, GetBoulderCount(), BoulderCandidates);
+	ComputeBoulderCandidates(Height, RockSeed, GetBoulderCount(), BoulderCandidates);
 	TArray<FTransform> SlabCandidates;
-	ComputeBoulderCandidates(Height, Seed ^ 0x51AB, GetSlabCount(), SlabCandidates);
-	World->EditorDestroyActor(Height, false);
-
-	Modify();
-	Boulders->Modify();
-	Slabs->Modify();
-	PlaceRocks(BoulderShapes, SlabShapes, Seed, PebbleCandidates, BoulderCandidates, SlabCandidates);
-	UE_LOG(LogTemp, Display, TEXT("MarsRockField: regenerated %d rocks in %d meshes (seed %d)."), BoulderShapes.Num() + SlabShapes.Num(), RockComponents.Num(), Seed);
-}
+	ComputeBoulderCandidates(Height, RockSeed ^ 0x51AB, GetSlabCount(), SlabCandidates);
+#if WITH_EDITOR
+	if (!World->IsGameWorld())
+	{
+		World->EditorDestroyActor(Height, false);
+	}
+	else
 #endif
+	{
+		Height->Destroy();
+	}
+
+	int32 Snapped = 0, Total = 0;
+	if (bSnapToGround)
+	{
+		// Shapes sit Scale.Z * 20 cm above the ground (see PlaceRocks); keep that offset on the traced surface.
+		// Only searches 50 m either side of the height field so a stray overhead mesh can't grab a rock.
+		// The old rocks are ignored (they belong to this actor and are about to be replaced).
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(MarsRockSnap), false, this);
+		auto Snap = [&](TArray<FTransform>& Shapes)
+		{
+			for (FTransform& T : Shapes)
+			{
+				++Total;
+				const FVector L = T.GetLocation();
+				FHitResult Hit;
+				if (World->LineTraceSingleByChannel(Hit, FVector(L.X, L.Y, L.Z + 5000.f), FVector(L.X, L.Y, L.Z - 5000.f), ECC_WorldStatic, Query))
+				{
+					T.SetLocation(FVector(L.X, L.Y, Hit.ImpactPoint.Z + T.GetScale3D().Z * 20.f));
+					++Snapped;
+				}
+			}
+		};
+		Snap(BoulderShapes);
+		Snap(SlabShapes);
+		Snap(PebbleCandidates);
+		Snap(BoulderCandidates);
+		Snap(SlabCandidates);
+	}
+
+	PlaceRocks(BoulderShapes, SlabShapes, RockSeed, PebbleCandidates, BoulderCandidates, SlabCandidates);
+	MarsShowLog(FString::Printf(TEXT("MarsRockField: scattered %d rocks in %d meshes (rock seed %d, terrain seed %d%s)"),
+		BoulderShapes.Num() + SlabShapes.Num() + BoulderCandidates.Num() + SlabCandidates.Num(), RockComponents.Num(), RockSeed, HeightSeed,
+		bSnapToGround ? *FString::Printf(TEXT(", %d/%d spots snapped to the ground"), Snapped, Total) : TEXT("")));
+}

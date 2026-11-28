@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Phil Burns. MIT License (see LICENSE).
 
 #include "World/MarsArenaBuilder.h"
+#include "Core/MarsRandom.h"
 #include "World/MarsTerrain.h"
 #include "World/MarsEnvironment.h"
 #include "World/MarsRockField.h"
@@ -270,8 +271,10 @@ FString UMarsArenaBuilder::BuildMarsArena(UWorld* World, bool bReplaceExisting)
 		}
 	}
 
+	// Every rebuild rolls new terrain features (height noise, craters, rocks) from a truly random seed; it is logged
+	// in the summary and stored on the rock field so RegenerateRocks can rebuild the matching height field.
 	const UMarsShowSettings* Settings = GetDefault<UMarsShowSettings>();
-	const int32 Seed = Settings->RandomSeed;
+	const int32 Seed = MarsRandom::MakeTrueRandomSeed();
 
 	// Temporary procedural terrain: only its height function and rock layout are used.
 	FActorSpawnParameters TmpParams;
@@ -351,6 +354,7 @@ FString UMarsArenaBuilder::BuildMarsArena(UWorld* World, bool bReplaceExisting)
 	int32 RockCount = 0;
 	if (AMarsRockField* Rocks = SpawnTagged<AMarsRockField>(World, FTransform::Identity, TEXT("MarsRockField"), TEXT("Mars/Terrain")))
 	{
+		Rocks->SetTerrainSeed(Seed);
 		Rocks->PlaceRocks(BoulderXforms, SlabXforms, Seed, PebbleXforms, BoulderCandXforms, SlabCandXforms);
 		RockCount = BoulderXforms.Num() + SlabXforms.Num();
 	}

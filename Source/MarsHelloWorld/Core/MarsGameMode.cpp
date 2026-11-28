@@ -2,6 +2,7 @@
 
 #include "Core/MarsGameMode.h"
 #include "Core/MarsPlayerController.h"
+#include "Core/MarsRandom.h"
 #include "Core/MarsShowSettings.h"
 #include "Core/MarsShowSubsystem.h"
 #include "UI/MarsHUD.h"
@@ -157,7 +158,7 @@ void AMarsGameMode::BuildWorld()
 	}
 	if (Terrain)
 	{
-		Terrain->BuildTerrain(Seed);
+		Terrain->BuildTerrain(MarsRandom::MakeTrueRandomSeed()); // fresh terrain features each play; the seed is in the "Mars terrain built" log line
 	}
 	if (Show)
 	{

@@ -36,6 +36,8 @@ public:
 	int32 GetSlabCount() const { return FMath::RoundToInt(SlabBaseCount * SlabDensity); }
 	static constexpr int32 SlabBaseCount = 50;
 	float GetRockDensity() const { return RockDensity; }
+	/** Remembers which seed built the landscape height field under these rocks (set by UMarsArenaBuilder). */
+	void SetTerrainSeed(int32 InSeed) { TerrainSeed = InSeed; }
 
 	/** Replaces any existing rocks. Transforms are actor-local and sized for 100 cm engine shapes. */
 	void PlaceRocks(const TArray<FTransform>& BoulderShapes, const TArray<FTransform>& SlabShapes, int32 Seed,
@@ -53,14 +55,25 @@ public:
 	UFUNCTION(CallInEditor, Category = "Mars|Rocks")
 	void ReplaceShapesWithRocks();
 
-	/** Re-scatters the rocks from the terrain seed (Project Settings > Mars Show) and AMarsTerrain's RockCount. */
+	/** Re-scatters the rocks with a new truly random seed, on the height field of TerrainSeed, using AMarsTerrain's RockCount. */
 	UFUNCTION(CallInEditor, Category = "Mars|Rocks")
 	void RegenerateRocks();
 #endif
 
 protected:
+	/** In game worlds (PIE, standalone, packaged) re-scatters the rocks with a fresh truly random seed. */
+	virtual void BeginPlay() override;
+
+	/** Turn off to keep the rock layout saved in the level at play time (e.g. to debug a specific layout). */
+	UPROPERTY(EditAnywhere, Category = "Mars|Rocks")
+	bool bScatterOnBeginPlay = true;
+
 	UPROPERTY(VisibleAnywhere, Category = "Mars")
 	TObjectPtr<USceneComponent> Root;
+
+	/** Seed of the landscape height field these rocks sit on (0 = an older level, built from the RandomSeed setting). */
+	UPROPERTY(VisibleAnywhere, Category = "Mars|Rocks")
+	int32 TerrainSeed = 0;
 
 	/** Legacy sphere instances (empty once rocks are placed). */
 	UPROPERTY(VisibleAnywhere, Category = "Mars")
@@ -114,6 +127,12 @@ protected:
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RockComponents;
 
 private:
+	/**
+	 * Shared by RegenerateRocks and BeginPlay: rebuilds TerrainSeed's height field (it matches the saved landscape),
+	 * computes a new layout from RockSeed and places it. With bSnapToGround each spot is dropped onto whatever ground
+	 * a line trace finds (the landscape), falling back to the height field. Rocks always stay outside the arena.
+	 */
+	void ScatterRocks(int32 RockSeed, bool bSnapToGround);
 	void ClearRockComponents();
 	UInstancedStaticMeshComponent* CreateRockComponent(UStaticMesh* Mesh);
 };
