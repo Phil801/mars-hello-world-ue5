@@ -71,7 +71,7 @@ void AMarsMusicActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AMarsMusicActor::StartAmbient()
 {
 	// Play the ambient loop cue directly (looping is set on the cue's Wave Player).
-	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/A_Music_AmbientMainLoop_Cue.A_Music_AmbientMainLoop_Cue"));
+	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/CUE_Tronic-Trouble.CUE_Tronic-Trouble"));
 	if (AmbientComp && Sound)
 	{
 		AmbientComp->SetSound(Sound);
@@ -84,7 +84,7 @@ void AMarsMusicActor::StartAmbient()
 	bVictoryPlayed = false;
 	bGameOver = false;
 	ApplyVolumes();
-	MarsShowLog(TEXT("Music: ambient Mars loop"));
+	MarsShowLog(TEXT("Music: ambient Tronic-Trouble loop"));
 }
 
 void AMarsMusicActor::NotifyFirstShot()
@@ -98,7 +98,7 @@ void AMarsMusicActor::NotifyFirstShot()
 	if (!BattleComp->IsPlaying())
 	{
 		// Looping is set on the cue's Wave Player.
-		USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/MUS_Battle_Cue.MUS_Battle_Cue"));
+		USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/A_CUE_Battle.A_CUE_Battle"));
 		if (BattleComp && Sound)
 		{
 			BattleComp->SetSound(Sound);
@@ -121,7 +121,7 @@ void AMarsMusicActor::PlayVictory()
 	AmbientTarget = 0.f;
 	BattleTarget = 0.f;
 
-	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/MUS_VictorySting_Cue.MUS_VictorySting_Cue"));
+	USoundBase* Sound = LoadMusicCue(TEXT("/Game/Audio/Music/A_CUE_Music-VictorySting.A_CUE_Music-VictorySting"));
 	if (StingComp && Sound)
 	{
 		StingComp->SetSound(Sound);

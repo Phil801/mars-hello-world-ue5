@@ -12,7 +12,7 @@ class USoundBase;
 
 /**
  * Sound Cue soundtrack (/Game/Audio/Music):
- *  - ambient Mars loop during arrivals and the Kevin search
+ *  - ambient loop (Tronic-Trouble) during arrivals and the Kevin search
  *  - 132 BPM battle loop, crossfaded in on the first shot
  *  - short victory sting
  * Loops are seamless files from Tools/music/generate_music.py. Music ducks under voice lines.
