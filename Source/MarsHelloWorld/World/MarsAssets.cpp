@@ -75,6 +75,33 @@ UMaterialInterface* MarsAssets::GetGroundMaterial()
 	return GetSurfaceMaterial();
 }
 
+UMaterialInterface* MarsAssets::GetRobotMaterial()
+{
+	if (UMaterialInterface* M = LoadByPath<UMaterialInterface>(TEXT("/Game/M_Simple_Inst-Robot.M_Simple_Inst-Robot")))
+	{
+		return M;
+	}
+	return GetSurfaceMaterial();
+}
+
+UMaterialInterface* MarsAssets::GetMartianMaterial()
+{
+	if (UMaterialInterface* M = LoadByPath<UMaterialInterface>(TEXT("/Game/M_Simple_Inst-Martian.M_Simple_Inst-Martian")))
+	{
+		return M;
+	}
+	return GetSurfaceMaterial();
+}
+
+UMaterialInterface* MarsAssets::GetRifleMaterial()
+{
+	if (UMaterialInterface* M = LoadByPath<UMaterialInterface>(TEXT("/Game/M_Simple_Inst-Rifle.M_Simple_Inst-Rifle")))
+	{
+		return M;
+	}
+	return GetSurfaceMaterial();
+}
+
 bool MarsAssets::HasProjectMaterials()
 {
 	return LoadByPath<UMaterialInterface>(TEXT("/Game/Materials/M_MarsGround.M_MarsGround")) != nullptr;
@@ -97,7 +124,7 @@ UMaterialInstanceDynamic* MarsAssets::MakeColoredMaterial(UObject* Outer, UMater
 
 UStaticMeshComponent* MarsAssets::AddShape(AActor* Owner, USceneComponent* Parent, FName Name, EMarsShape Shape,
 	const FVector& RelativeLocation, const FRotator& RelativeRotation, const FVector& Scale,
-	const FLinearColor& Color, float Glow)
+	const FLinearColor& Color, float Glow, UMaterialInterface* MaterialOverride)
 {
 	if (!Owner || !Parent)
 	{
@@ -115,8 +142,31 @@ UStaticMeshComponent* MarsAssets::AddShape(AActor* Owner, USceneComponent* Paren
 	Comp->SetRelativeRotation(RelativeRotation);
 	Comp->SetRelativeScale3D(Scale);
 
-	UMaterialInterface* Parent_Material = Glow > 0.f ? GetEmissiveMaterial() : GetSurfaceMaterial();
-	if (UMaterialInstanceDynamic* MID = MakeColoredMaterial(Comp, Parent_Material, Color, Glow))
+	// Emissive parts (eyes, visor, flames, rifle sight, ...) keep M_MarsEmissive.
+	// Body/rifle overrides use the authored instance and leave Color/Glow alone.
+	const bool bUseAuthoredOverride = (Glow <= 0.f && MaterialOverride != nullptr);
+	UMaterialInterface* Parent_Material = nullptr;
+	if (Glow > 0.f)
+	{
+		Parent_Material = GetEmissiveMaterial();
+	}
+	else if (MaterialOverride)
+	{
+		Parent_Material = MaterialOverride;
+	}
+	else
+	{
+		Parent_Material = GetSurfaceMaterial();
+	}
+
+	if (bUseAuthoredOverride)
+	{
+		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Parent_Material, Comp))
+		{
+			Comp->SetMaterial(0, MID);
+		}
+	}
+	else if (UMaterialInstanceDynamic* MID = MakeColoredMaterial(Comp, Parent_Material, Color, Glow))
 	{
 		Comp->SetMaterial(0, MID);
 	}

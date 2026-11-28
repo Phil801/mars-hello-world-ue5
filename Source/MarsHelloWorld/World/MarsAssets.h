@@ -42,6 +42,15 @@ namespace MarsAssets
 	/** Vertex-coloured, two-sided ground. /Game/Materials/M_MarsGround, else surface. */
 	MARSHELLOWORLD_API UMaterialInterface* GetGroundMaterial();
 
+	/** X-Bot body instance. /Game/M_Simple_Inst-Robot, else surface. */
+	MARSHELLOWORLD_API UMaterialInterface* GetRobotMaterial();
+
+	/** Martian body instance. /Game/M_Simple_Inst-Martian, else surface. */
+	MARSHELLOWORLD_API UMaterialInterface* GetMartianMaterial();
+
+	/** Astronaut rifle instance. /Game/M_Simple_Inst-Rifle, else surface. */
+	MARSHELLOWORLD_API UMaterialInterface* GetRifleMaterial();
+
 	/** True when the editor setup script has created the M_Mars* materials. */
 	MARSHELLOWORLD_API bool HasProjectMaterials();
 
@@ -49,9 +58,11 @@ namespace MarsAssets
 
 	/**
 	 * Creates, attaches and registers a primitive mesh component at runtime.
-	 * Glow > 0 uses the emissive material. Collision is off (visual only).
+	 * Glow > 0 uses the emissive material (MaterialOverride is ignored).
+	 * Otherwise MaterialOverride, if set, is used as-authored (Color/Glow are not overwritten).
+	 * Collision is off (visual only).
 	 */
 	MARSHELLOWORLD_API UStaticMeshComponent* AddShape(AActor* Owner, USceneComponent* Parent, FName Name, EMarsShape Shape,
 		const FVector& RelativeLocation, const FRotator& RelativeRotation, const FVector& Scale,
-		const FLinearColor& Color, float Glow = 0.f);
+		const FLinearColor& Color, float Glow = 0.f, UMaterialInterface* MaterialOverride = nullptr);
 }
